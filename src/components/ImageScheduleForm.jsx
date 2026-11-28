@@ -1,6 +1,6 @@
 import axios from "axios";
 import PropTypes from "prop-types";
-import React, { use, useEffect, useState } from "react";
+import React, { use, useEffect, useRef, useState } from "react";
 import Alert from "react-bootstrap/Alert";
 import Badge from "react-bootstrap/Badge";
 import Button from "react-bootstrap/Button";
@@ -374,7 +374,52 @@ DiskSchedules.propTypes = {
  * KopiaUI saves it as administrator after the UAC prompt; in a browser the
  * form shows the command to run instead.
  */
-export function ImageScheduleForm({ show, initial, onHide, onSaved }) {
+/**
+ * Follows what KopiaUI's administrator request is doing while active:
+ * "prompt" until the administrator prompt is approved, then "running", or
+ * null when KopiaUI does not tell.
+ */
+export function useElevationStage(active) {
+  const [stage, setStage] = useState(null);
+
+  useEffect(() => {
+    if (!active || !window.kopiaUI?.elevationStage) {
+      return undefined;
+    }
+
+    let stopped = false;
+    const poll = () =>
+      window.kopiaUI
+        .elevationStage()
+        .then((s) => !stopped && setStage(s || null))
+        .catch(() => {});
+
+    poll();
+    const timer = setInterval(poll, 1000);
+
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      setStage(null);
+    };
+  }, [active]);
+
+  return active ? stage : null;
+}
+
+/** What the dialog says while saving, for an elevation stage. */
+export function savingText(stage) {
+  switch (stage) {
+    case "prompt":
+      return "Waiting for the administrator prompt to be approved. If it is not in front, look for a flashing shield on the taskbar.";
+    case "running":
+      return "Saving the schedule. This can take a few minutes while an image is being created.";
+    default:
+      return "Waiting for the administrator prompt, then for kopia to save the schedule.";
+  }
+}
+
+export function ImageScheduleForm({ show, initial, onHide, onSaved, onFailed }) {
   const { disks, error: disksError } = useLocalDisks();
   const [settings, setSettings] = useState(initial);
   // null until a disk is chosen: the Windows disk, at the default time
@@ -384,8 +429,16 @@ export function ImageScheduleForm({ show, initial, onHide, onSaved }) {
   });
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const stage = useElevationStage(saving);
+  // closed while saving: the page reports how it ended
+  const closedRef = useRef(false);
 
   const canSave = !!window.kopiaUI?.installImageSchedule;
+
+  const close = () => {
+    closedRef.current = saving;
+    onHide();
+  };
 
   const defaultWhen = { at: initial.at || defaultScheduleSettings.at, days: initial.days || [] };
   const chosen = perDisk ?? systemVolumes(disks).map((volume) => ({ volume, ...defaultWhen }));
@@ -407,12 +460,19 @@ export function ImageScheduleForm({ show, initial, onHide, onSaved }) {
 
         onSaved("Images are scheduled. " + scheduleSummary(current));
       })
-      .catch((e) => setError(e.message))
+      .catch((e) => {
+        if (closedRef.current && onFailed) {
+          onFailed("Unable to save the image schedule: " + e.message);
+          return;
+        }
+
+        setError(e.message);
+      })
       .finally(() => setSaving(false));
   };
 
   return (
-    <Modal show={show} onHide={onHide} size="lg">
+    <Modal show={show} onHide={close} size="lg">
       <Modal.Header closeButton>
         <Modal.Title>Image Schedule</Modal.Title>
       </Modal.Header>
@@ -470,8 +530,19 @@ export function ImageScheduleForm({ show, initial, onHide, onSaved }) {
         )}
       </Modal.Body>
       <Modal.Footer>
-        <Button size="sm" variant="secondary" onClick={onHide}>
-          {canSave ? "Cancel" : "Close"}
+        {saving && (
+          <div className="me-auto small text-body-secondary" data-testid="save-progress">
+            {savingText(stage)}
+          </div>
+        )}
+        <Button
+          size="sm"
+          variant="secondary"
+          data-testid="close-schedule"
+          onClick={close}
+          title={saving ? "Closing does not stop saving once the administrator prompt was approved" : undefined}
+        >
+          {canSave && !saving ? "Cancel" : "Close"}
         </Button>
         {canSave && (
           <Button
@@ -495,6 +566,7 @@ ImageScheduleForm.propTypes = {
   initial: PropTypes.object.isRequired,
   onHide: PropTypes.func.isRequired,
   onSaved: PropTypes.func.isRequired,
+  onFailed: PropTypes.func,
 };
 
 /**
