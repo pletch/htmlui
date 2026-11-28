@@ -1020,6 +1020,16 @@ html.fs-4 {
 }
 
 #kopia .image-list td,
-#kopia .image-files-list td {
+#kopia .image-files-list td,
+#kopia .image-runs td {
+  color: var(--color-text-body);
+}
+
+/* the end of an image run's log, under its row on the Computers tab */
+.image-run-log {
+  max-height: 20em;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
   color: var(--color-text-body);
 }

@@ -43,7 +43,15 @@ import { DiskSettings } from "../components/DiskSettings";
 import KopiaTable from "../components/KopiaTable";
 import { UIPreferencesContext } from "../contexts/UIPreferencesContext";
 import { formatDuration, sizeDisplayName } from "../utils/formatutils";
-import { diskMapTiles, diskSourcePrefix, parseVolumeEntry, partitionTypeName, usedBytes } from "../utils/imageutil";
+import { ImageRunsBanner, ImageRunsTab, useImageRuns } from "../components/ImageRuns";
+import {
+  diskMapTiles,
+  diskSourcePrefix,
+  parseVolumeEntry,
+  partitionTypeName,
+  progressFraction,
+  usedBytes,
+} from "../utils/imageutil";
 import { redirect } from "../utils/uiutil";
 
 const statusRefreshMillis = 5000;
@@ -402,17 +410,7 @@ function ScheduleSettings({ status, busy, onUpdate }) {
   );
 }
 
-/**
- * Returns how far an image run got, from 0 to 1, over all its disks: each
- * disk counts equally, and within a disk the bytes of its volumes.
- */
-export function progressFraction(p) {
-  const disks = Math.max(p.disks || 1, 1);
-  const disk = Math.min(Math.max(p.disk || 1, 1), disks);
-  const within = p.bytesTotal > 0 ? Math.min(p.bytesDone / p.bytesTotal, 1) : 0;
-
-  return (disk - 1 + within) / disks;
-}
+export { progressFraction };
 
 /**
  * Shows the image run in progress, with the button that stops it.
@@ -1335,7 +1333,7 @@ export function ImageFiles({ image, bytesStringBase2, busy, onBrowse }) {
   );
 }
 
-const imageTabs = ["images", "files", "schedule", "media", "drivers"];
+const imageTabs = ["images", "files", "computers", "schedule", "media", "drivers"];
 
 /** Returns the tab the URL asks for, or the image list. */
 export function initialImageTab() {
@@ -1366,6 +1364,8 @@ export function Images() {
   const [mounts, setMounts] = useState({});
   // links can open a tab with /images?tab=<key>
   const [tab, setTab] = useState(initialImageTab);
+  // every computer's image runs, as far as the server may read them
+  const runs = useImageRuns();
   const lastRunEndRef = useRef(undefined);
   const mediaBuiltRef = useRef(undefined);
   const failedRef = useRef(false);
@@ -1745,6 +1745,7 @@ export function Images() {
       {status.progress && (
         <RunProgress progress={status.progress} bytesStringBase2={bytesStringBase2} busy={running} onStop={onStop} />
       )}
+      <ImageRunsBanner runs={runs} bytesStringBase2={bytesStringBase2} onShowAll={() => setTab("computers")} />
       <Tabs
         activeKey={tab}
         onSelect={(k) => setTab(k || "images")}
@@ -1864,6 +1865,9 @@ export function Images() {
               <FontAwesomeIcon icon={faInfoCircle} /> Select an image on the Images tab to browse its files.
             </Alert>
           )}
+        </Tab>
+        <Tab eventKey="computers" title="Computers">
+          <ImageRunsTab runs={runs} bytesStringBase2={bytesStringBase2} />
         </Tab>
         <Tab eventKey="schedule" title="Schedule">
           <ScheduleTab

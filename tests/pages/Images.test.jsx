@@ -166,6 +166,52 @@ describe("Images page", () => {
     expect(screen.queryByText("11/30/1999 12:00:00 AM")).not.toBeInTheDocument();
   });
 
+  test("tells of another computer's image run, and lists runs on the Computers tab", async () => {
+    mockLists(scheduledStatus());
+    axiosMock.onGet("/api/v1/images/runs").reply(200, {
+      runs: [
+        {
+          host: "pc",
+          user: "u",
+          state: "succeeded",
+          updatedAt: "2026-11-28T03:00:00Z",
+          result: { volumes: ["C:"], success: true, images: [] },
+        },
+        {
+          host: "laptop",
+          user: "system",
+          state: "running",
+          updatedAt: "2026-11-28T11:58:00Z",
+          progress: { volumes: ["C:"], disk: 1, disks: 1, bytesDone: 1, bytesTotal: 2 },
+        },
+      ],
+      localHost: "pc",
+      localUsername: "u",
+      serverTime: "2026-11-28T12:00:00Z",
+    });
+    renderImages();
+
+    const banner = await screen.findByTestId("image-runs-banner");
+    expect(banner).toHaveTextContent("laptop is creating an image: Running 50%");
+    expect(banner).not.toHaveTextContent("pc:");
+
+    await userEvent.setup().click(screen.getByTestId("image-runs-details"));
+    expect(screen.getByRole("tab", { name: "Computers" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("image-run-laptop")).toBeVisible();
+    expect(screen.getByTestId("image-run-pc")).toHaveTextContent("(this computer)");
+  });
+
+  test("shows no image runs from a server that does not list them", async () => {
+    mockLists(scheduledStatus());
+    renderImages();
+
+    await waitFor(() => expect(screen.getByText("Disk Images")).toBeInTheDocument());
+    expect(screen.queryByTestId("image-runs-banner")).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Computers" }));
+    expect(await screen.findByTestId("image-runs-unavailable")).toBeVisible();
+  });
+
   test("lists images and the schedule", async () => {
     mockLists(scheduledStatus());
     renderImages();
