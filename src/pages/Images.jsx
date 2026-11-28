@@ -1914,6 +1914,7 @@ export function Images() {
           initial={settingsFromSchedule(status.schedule)}
           onHide={() => setEditing(false)}
           onSaved={onSaved}
+          onFailed={(text) => setMessage({ variant: "danger", text })}
         />
       )}
       {creatingMedia && (

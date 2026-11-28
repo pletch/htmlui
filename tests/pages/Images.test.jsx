@@ -737,6 +737,65 @@ describe("Images page", () => {
     expect(screen.getByTestId("save-schedule")).toBeInTheDocument();
   });
 
+  test("while saving, tells what KopiaUI waits for", async () => {
+    mockLists(scheduledStatus());
+    mockDisks();
+    let finish;
+    let stage = "prompt";
+    window.kopiaUI = {
+      installImageSchedule: vi.fn(() => new Promise((resolve) => (finish = resolve))),
+      elevationStage: vi.fn(() => Promise.resolve(stage)),
+    };
+    renderImages();
+
+    await waitFor(() => expect(screen.getByTestId("edit-schedule")).toBeEnabled());
+    await userEvent.click(screen.getByTestId("edit-schedule"));
+    await waitFor(() => expect(screen.getByLabelText(/Disk 3 - NVMe/)).toBeChecked());
+    await userEvent.click(screen.getByTestId("save-schedule"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("save-progress")).toHaveTextContent("administrator prompt to be approved"),
+    );
+    // closing would not stop it
+    expect(screen.getByTestId("close-schedule")).toHaveTextContent("Close");
+
+    stage = "running";
+    await waitFor(() => expect(screen.getByTestId("save-progress")).toHaveTextContent("Saving the schedule"), {
+      timeout: 3000,
+    });
+
+    finish("done");
+    await waitFor(() => expect(screen.getByText(/Images are scheduled/)).toBeInTheDocument());
+    expect(screen.queryByTestId("save-progress")).not.toBeInTheDocument();
+  });
+
+  test("reports on the page a save that fails after the form was closed", async () => {
+    mockLists(scheduledStatus());
+    mockDisks();
+    let fail;
+    window.kopiaUI = {
+      installImageSchedule: vi.fn(() => new Promise((_, reject) => (fail = reject))),
+    };
+    renderImages();
+
+    await waitFor(() => expect(screen.getByTestId("edit-schedule")).toBeEnabled());
+    await userEvent.click(screen.getByTestId("edit-schedule"));
+    await waitFor(() => expect(screen.getByLabelText(/Disk 3 - NVMe/)).toBeChecked());
+    await userEvent.click(screen.getByTestId("save-schedule"));
+
+    // without elevationStage, an older KopiaUI
+    await waitFor(() => expect(screen.getByTestId("save-progress")).toHaveTextContent("then for kopia"));
+    await userEvent.click(screen.getByTestId("close-schedule"));
+    await waitFor(() => expect(screen.queryByTestId("save-schedule")).not.toBeInTheDocument());
+
+    fail(new Error("kopia.exe did not end within 5m0s"));
+    await waitFor(() =>
+      expect(
+        screen.getByText("Unable to save the image schedule: kopia.exe did not end within 5m0s"),
+      ).toBeInTheDocument(),
+    );
+  });
+
   test("in a browser, the form shows the command to run", async () => {
     mockLists(scheduledStatus());
     mockDisks();
