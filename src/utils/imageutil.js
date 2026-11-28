@@ -61,6 +61,18 @@ export function diskMapTiles(image) {
 }
 
 /**
+ * Returns how far an image run got, from 0 to 1, over all its disks: each
+ * disk counts equally, and within a disk the bytes of its volumes.
+ */
+export function progressFraction(p) {
+  const disks = Math.max(p.disks || 1, 1);
+  const disk = Math.min(Math.max(p.disk || 1, 1), disks);
+  const within = p.bytesTotal > 0 ? Math.min(p.bytesDone / p.bytesTotal, 1) : 0;
+
+  return (disk - 1 + within) / disks;
+}
+
+/**
  * Returns how much of a volume image holds data: an NTFS volume's used
  * clusters, or the whole partition for volumes imaged as raw bytes.
  */
