@@ -59,18 +59,27 @@ const stateBadges = {
   stopped: { bg: "secondary", text: "Stopped" },
 };
 
-/** Shows the state of a run as a pill; a running one shows how far it got. */
-export function ImageRunBadge({ run }) {
+/**
+ * Shows the state of a run, image or folder, as a pill, with how far a
+ * running one got when that is known.
+ */
+export function RunStateBadge({ run, percent, testId }) {
   const state = imageRunState(run);
   const badge = stateBadges[state] || { bg: "secondary", text: state };
-  const percent = state === "running" && run.progress ? Math.floor(progressFraction(run.progress) * 100) : null;
 
   return (
-    <Badge bg={badge.bg} text={badge.fg} data-testid={"image-run-state-" + run.host}>
+    <Badge bg={badge.bg} text={badge.fg} data-testid={testId}>
       {badge.text}
-      {percent !== null && " " + percent + "%"}
+      {state === "running" && percent !== null && percent !== undefined && " " + percent + "%"}
     </Badge>
   );
+}
+
+/** Shows the state of an image run as a pill; a running one shows how far it got. */
+export function ImageRunBadge({ run }) {
+  const percent = run.progress ? Math.floor(progressFraction(run.progress) * 100) : null;
+
+  return <RunStateBadge run={run} percent={percent} testId={"image-run-state-" + run.host} />;
 }
 
 /**

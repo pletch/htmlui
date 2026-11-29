@@ -14,6 +14,7 @@ import Tab from "react-bootstrap/Tab";
 import Tabs from "react-bootstrap/Tabs";
 import { Link } from "react-router";
 import { FileSnapshotSettings, fileSettingsTabs } from "../components/FileSnapshotSettings";
+import { FolderRuns, FolderRunsBanner, FolderRunsTab } from "../components/FolderRuns";
 import KopiaTable from "../components/KopiaTable";
 import { baseName, compare, formatOwnerName, sizeDisplayName } from "../utils/formatutils";
 import { errorAlert, redirect, newDataBytesCell, snapshotSizeCell, uploadedBytesCell } from "../utils/uiutil";
@@ -28,7 +29,7 @@ const allSnapshots = "All Snapshots";
 /** Returns the tab the URL asks for, or the snapshot list. */
 export function initialTab() {
   const t = new URLSearchParams(window.location.search).get("tab");
-  return fileSettingsTabs.some((x) => x.key === t) ? t : "snapshots";
+  return t === "computers" || fileSettingsTabs.some((x) => x.key === t) ? t : "snapshots";
 }
 
 /**
@@ -328,31 +329,42 @@ export class Snapshots extends Component {
   }
 
   render() {
+    // every computer's folder snapshots, as far as the server may read them
+    return <FolderRuns>{(runs) => this.renderTabs(runs)}</FolderRuns>;
+  }
+
+  renderTabs(runs) {
     return (
-      <Tabs
-        activeKey={this.state.tab}
-        onSelect={(k) => this.setState({ tab: k || "snapshots" })}
-        className="mb-3"
-        mountOnEnter
-        // a settings tab reads the policy again each time it opens, so that
-        // saving one tab never writes back what another tab read before
-        unmountOnExit
-        data-testid="snapshot-tabs"
-      >
-        <Tab eventKey="snapshots" title="Folders">
-          {this.renderList()}
-        </Tab>
-        {fileSettingsTabs.map((t) => (
-          <Tab key={t.key} eventKey={t.key} title={t.title}>
-            <FileSnapshotSettings
-              sections={t.sections}
-              intro={t.intro}
-              target={this.state.settingsTarget}
-              onTarget={(k) => this.setState({ settingsTarget: k })}
-            />
+      <>
+        <FolderRunsBanner runs={runs} onShowAll={() => this.setState({ tab: "computers" })} />
+        <Tabs
+          activeKey={this.state.tab}
+          onSelect={(k) => this.setState({ tab: k || "snapshots" })}
+          className="mb-3"
+          mountOnEnter
+          // a settings tab reads the policy again each time it opens, so that
+          // saving one tab never writes back what another tab read before
+          unmountOnExit
+          data-testid="snapshot-tabs"
+        >
+          <Tab eventKey="snapshots" title="Folders">
+            {this.renderList()}
           </Tab>
-        ))}
-      </Tabs>
+          <Tab eventKey="computers" title="Computers">
+            <FolderRunsTab runs={runs} bytesStringBase2={this.context.bytesStringBase2} />
+          </Tab>
+          {fileSettingsTabs.map((t) => (
+            <Tab key={t.key} eventKey={t.key} title={t.title}>
+              <FileSnapshotSettings
+                sections={t.sections}
+                intro={t.intro}
+                target={this.state.settingsTarget}
+                onTarget={(k) => this.setState({ settingsTarget: k })}
+              />
+            </Tab>
+          ))}
+        </Tabs>
+      </>
     );
   }
 
