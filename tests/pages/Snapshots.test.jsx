@@ -165,6 +165,38 @@ describe("Snapshots component", () => {
     unmount();
   });
 
+  test("tells of another computer's failed snapshot, and lists runs on the Computers tab", async () => {
+    axiosMock.onGet("/api/v1/sources").reply(200, mockSourcesResponse);
+    axiosMock.onGet("/api/v1/snapshots/runs").reply(200, {
+      runs: [
+        {
+          host: "desktop",
+          user: "tim",
+          path: "D:\\Projects",
+          state: "failed",
+          updatedAt: "2026-11-28T08:00:00Z",
+          result: { error: "unable to create local filesystem" },
+        },
+      ],
+      localHost: "testhost",
+      localUsername: "testuser",
+      serverTime: "2026-11-28T12:00:00Z",
+    });
+
+    const { unmount } = renderSnapshots();
+
+    const banner = await screen.findByTestId("folder-runs-banner");
+    expect(banner).toHaveTextContent("desktop D:\\Projects: Failed its last snapshot failed 4 hours ago.");
+
+    await userEvent.setup().click(screen.getByTestId("folder-runs-details"));
+    expect(screen.getByRole("tab", { name: "Computers" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("folder-run-details-desktop-Projects")).toHaveTextContent(
+      "unable to create local filesystem",
+    );
+
+    unmount();
+  });
+
   test("leaves disk images to their own page", async () => {
     const imageSource = {
       source: { path: "image:disk:0f6ab3f2-1c3d-4e5f-8a9b-0c1d2e3f4a51", host: "testhost", userName: "testuser" },
