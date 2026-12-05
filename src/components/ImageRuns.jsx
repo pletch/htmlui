@@ -162,25 +162,21 @@ function isOtherComputer(run, runs) {
 }
 
 /**
- * Tells on the Images tab what other computers' image runs need attention:
- * one going, or one that failed or lost contact. The server's own computer
- * shows its run in its own progress banner.
+ * Tells on the Images tab what other computers' images need attention: a
+ * run going, one that failed or lost contact, or an image overdue. The
+ * server's own computer shows its run in its own progress banner.
  */
-export function ImageRunsBanner({ runs, bytesStringBase2, onShowAll }) {
-  if (!runs) {
-    return null;
-  }
-
-  const others = runs.runs.filter((r) => isOtherComputer(r, runs));
+export function ImageRunsBanner({ runs, overdue = [], bytesStringBase2, onShowAll }) {
+  const others = runs ? runs.runs.filter((r) => isOtherComputer(r, runs)) : [];
   const going = others.filter((r) => imageRunState(r) === "running");
   const trouble = others.filter((r) => ["failed", "lost"].includes(imageRunState(r)));
 
-  if (going.length === 0 && trouble.length === 0) {
+  if (going.length === 0 && trouble.length === 0 && overdue.length === 0) {
     return null;
   }
 
   return (
-    <Alert variant={trouble.length > 0 ? "warning" : "info"} data-testid="image-runs-banner">
+    <Alert variant={trouble.length + overdue.length > 0 ? "warning" : "info"} data-testid="image-runs-banner">
       {going.map((r) => (
         <div key={r.host + "/" + r.user}>
           <strong>{r.host}</strong> is creating an image: <ImageRunBadge run={r} />{" "}
@@ -193,6 +189,11 @@ export function ImageRunsBanner({ runs, bytesStringBase2, onShowAll }) {
           {imageRunState(r) === "lost"
             ? "its image run stopped reporting " + agoOnServer(r.updatedAt, runs.serverTime) + "."
             : "its last image run failed " + agoOnServer(r.updatedAt, runs.serverTime) + "."}
+        </div>
+      ))}
+      {overdue.map((c) => (
+        <div key={"overdue/" + c.host + "/" + c.user} data-testid={"image-overdue-" + c.host}>
+          <strong>{c.host}</strong>: an image is overdue.
         </div>
       ))}
       <Button size="sm" variant="secondary" className="mt-2" onClick={onShowAll} data-testid="image-runs-details">

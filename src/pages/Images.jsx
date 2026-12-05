@@ -4,6 +4,7 @@ import {
   faFile,
   faFolder,
   faChevronRight,
+  faCodeCompare,
   faEject,
   faExclamationTriangle,
   faFolderOpen,
@@ -43,7 +44,9 @@ import { DiskSettings } from "../components/DiskSettings";
 import KopiaTable from "../components/KopiaTable";
 import { UIPreferencesContext } from "../contexts/UIPreferencesContext";
 import { formatDuration, sizeDisplayName } from "../utils/formatutils";
-import { ImageRunsBanner, ImageRunsTab, useImageRuns } from "../components/ImageRuns";
+import { ImageRunsBanner, useImageRuns } from "../components/ImageRuns";
+import { ImageComputersTab, overdueComputers, useImageComputers } from "../components/ImageComputers";
+import { ImageCompareDialog } from "../components/ImageCompare";
 import {
   diskMapTiles,
   diskSourcePrefix,
@@ -756,6 +759,17 @@ export function groupImagesByDisk(images) {
   return groups;
 }
 
+/** Returns the images of the same disk older than image, newest first. */
+export function olderImagesOf(groups, image) {
+  if (!image) {
+    return [];
+  }
+
+  const g = groups.find((x) => x.images.some((i) => i.id === image.id));
+
+  return (g?.images || []).filter((i) => i.id !== image.id && new Date(i.startTime) < new Date(image.startTime));
+}
+
 /** Finds the repository space of a disk's images in the images response. */
 export function sourceSpace(space, source) {
   return (space || []).find(
@@ -1356,6 +1370,7 @@ export function Images() {
   const [message, setMessage] = useState(null);
   const [editing, setEditing] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [comparing, setComparing] = useState(false);
   const [creatingMedia, setCreatingMedia] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   // the disk whose settings are open, or null
@@ -1366,6 +1381,7 @@ export function Images() {
   const [tab, setTab] = useState(initialImageTab);
   // every computer's image runs, as far as the server may read them
   const runs = useImageRuns();
+  const computers = useImageComputers();
   const lastRunEndRef = useRef(undefined);
   const mediaBuiltRef = useRef(undefined);
   const failedRef = useRef(false);
@@ -1709,6 +1725,7 @@ export function Images() {
   const groups = diskFilter ? disks.filter((g) => g.key === diskFilter) : disks;
   const visible = groups.flatMap((g) => g.images);
   const selected = visible.find((i) => i.id === selectedId) || visible[0] || null;
+  const olderImages = olderImagesOf(disks, selected);
   const showHost = new Set(images.images.map((i) => i.source.host)).size > 1;
   const createTask = status.tasks[0];
   const taskRunning = createTask?.status === "Running";
@@ -1745,7 +1762,12 @@ export function Images() {
       {status.progress && (
         <RunProgress progress={status.progress} bytesStringBase2={bytesStringBase2} busy={running} onStop={onStop} />
       )}
-      <ImageRunsBanner runs={runs} bytesStringBase2={bytesStringBase2} onShowAll={() => setTab("computers")} />
+      <ImageRunsBanner
+        runs={runs}
+        overdue={overdueComputers(computers)}
+        bytesStringBase2={bytesStringBase2}
+        onShowAll={() => setTab("computers")}
+      />
       <Tabs
         activeKey={tab}
         onSelect={(k) => setTab(k || "images")}
@@ -1825,6 +1847,16 @@ export function Images() {
             </Button>
             <Button
               size="sm"
+              variant="secondary"
+              disabled={olderImages.length === 0}
+              onClick={() => setComparing(true)}
+              data-testid="compare-image"
+              title="Compare the image with an older image of the same disk: what changed, and which folders caused it"
+            >
+              <FontAwesomeIcon icon={faCodeCompare} /> Compare
+            </Button>
+            <Button
+              size="sm"
               variant="danger"
               disabled={!selected || running}
               onClick={() => onDelete(selected)}
@@ -1867,7 +1899,7 @@ export function Images() {
           )}
         </Tab>
         <Tab eventKey="computers" title="Computers">
-          <ImageRunsTab runs={runs} bytesStringBase2={bytesStringBase2} />
+          <ImageComputersTab computers={computers} runs={runs} bytesStringBase2={bytesStringBase2} />
         </Tab>
         <Tab eventKey="schedule" title="Schedule">
           <ScheduleTab
@@ -1927,6 +1959,16 @@ export function Images() {
           onHide={() => setCreatingMedia(false)}
           localHost={images.localHost}
           onBuild={buildRecoveryMedia}
+        />
+      )}
+      {comparing && selected && (
+        <ImageCompareDialog
+          key={selected.id}
+          show={comparing}
+          onHide={() => setComparing(false)}
+          image={selected}
+          older={olderImages}
+          bytesStringBase2={bytesStringBase2}
         />
       )}
       {creating && (

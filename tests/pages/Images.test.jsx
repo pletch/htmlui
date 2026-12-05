@@ -201,6 +201,60 @@ describe("Images page", () => {
     expect(screen.getByTestId("image-run-pc")).toHaveTextContent("(this computer)");
   });
 
+  test("the Computers tab shows the server's summary, and the banner overdue images", async () => {
+    mockLists(scheduledStatus());
+    axiosMock.onGet("/api/v1/images/computers").reply(200, {
+      computers: [
+        {
+          host: "laptop",
+          user: "system",
+          overdue: true,
+          disks: [
+            {
+              volumes: ["C:"],
+              images: 2,
+              latestImageTime: "2026-11-26T02:00:00Z",
+              scheduled: { volumes: ["C:"], at: "02:00" },
+              lastDue: "2026-11-28T02:00:00Z",
+              overdue: true,
+            },
+          ],
+        },
+      ],
+      localHost: "pc",
+      localUsername: "u",
+      serverTime: "2026-11-28T12:00:00Z",
+    });
+    renderImages();
+
+    const banner = await screen.findByTestId("image-runs-banner");
+    expect(banner).toHaveTextContent("laptop: an image is overdue.");
+
+    await userEvent.setup().click(screen.getByTestId("image-runs-details"));
+    expect(screen.getByTestId("computer-laptop")).toHaveTextContent("Overdue: due 10 hours ago");
+  });
+
+  test("compares an image with an older one of its disk", async () => {
+    mockLists(scheduledStatus());
+    const older = { ...image, id: "m0", startTime: "2026-11-15T02:00:00Z" };
+    axiosMock.onGet("/api/v1/images").reply(200, { images: [image, older], localHost: "pc", localUsername: "u" });
+    axiosMock.onPost("/api/v1/images/compare").reply((config) => [200, { ...JSON.parse(config.data), state: "none" }]);
+    renderImages();
+
+    const user = userEvent.setup();
+    const button = await screen.findByTestId("compare-image");
+    expect(button).toBeEnabled();
+
+    await user.click(button);
+    expect(await screen.findByTestId("image-compare-dialog")).toBeVisible();
+    await waitFor(() => expect(axiosMock.history.post.at(-1).data).toContain('"older":"m0","newer":"m1"'));
+
+    // the oldest image has nothing to compare with
+    await user.click(screen.getByText("Close"));
+    await user.click(screen.getByTestId("image-row-m0"));
+    expect(screen.getByTestId("compare-image")).toBeDisabled();
+  });
+
   test("shows no image runs from a server that does not list them", async () => {
     mockLists(scheduledStatus());
     renderImages();
