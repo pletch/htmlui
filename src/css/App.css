@@ -1004,6 +1004,37 @@ html.fs-4 {
   cursor: pointer;
 }
 
+/* the button that dismisses a line of the Disk Images banner: a small x in a
+   box the height of the line's capitals, in its color so it shows in every theme */
+#kopia .image-alert-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.85em;
+  height: 0.85em;
+  margin-left: 0.4em;
+  padding: 0;
+  vertical-align: -0.05em;
+  font-size: inherit;
+  line-height: 1;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 0.2em;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+#kopia .image-alert-dismiss svg {
+  height: 0.6em;
+}
+
+#kopia .image-alert-dismiss:hover,
+#kopia .image-alert-dismiss:focus-visible {
+  opacity: 1;
+  background-color: rgba(128, 128, 128, 0.2);
+}
+
 /* Disk Images tabs and tables in the theme's colors (the linear theme styles its own) */
 #kopia .image-tabs {
   border-bottom-color: var(--image-border);
