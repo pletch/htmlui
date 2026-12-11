@@ -1,10 +1,11 @@
 import React from "react";
-import { describe, test, expect } from "vitest";
+import { describe, test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom";
 import { ImageComputersTab, inOnServer, overdueComputers, scheduledText } from "../../src/components/ImageComputers";
-import { ImageRunsBanner } from "../../src/components/ImageRuns";
+import { ImageRunsBanner, overdueAlertKey, overdueText } from "../../src/components/ImageRuns";
+import moment from "moment";
 
 const serverTime = "2026-12-05T12:00:00Z";
 
@@ -111,7 +112,61 @@ describe("image computers", () => {
     expect(overdue.map((c) => c.host)).toEqual(["laptop"]);
 
     render(<ImageRunsBanner runs={null} overdue={overdue} onShowAll={() => {}} />);
-    expect(screen.getByTestId("image-overdue-laptop")).toHaveTextContent("laptop: an image is overdue.");
+    // the time it was due and the last image, in the browser's time zone
+    expect(screen.getByTestId("image-overdue-laptop")).toHaveTextContent(
+      "laptop: missed its image of C: due " +
+        moment("2026-12-05T02:00:00Z").format("ddd LT") +
+        " (last image " +
+        moment("2026-12-03T02:00:00Z").format("ddd, MMM D") +
+        ").",
+    );
     expect(screen.getByTestId("image-runs-banner")).toHaveClass("alert-warning");
+    expect(screen.queryByTestId("dismiss-overdue-laptop")).not.toBeInTheDocument();
+  });
+
+  test("the banner tells of the disk due last, and of a disk without images", () => {
+    const later = { ...laptop.disks[1], overdue: true, lastDue: "2026-12-05T08:00:00Z" };
+    const computer = { ...laptop, disks: [laptop.disks[0], later] };
+
+    expect(overdueText(computer)).toBe(
+      "missed its image of E: due " + moment(later.lastDue).format("ddd LT") + " (no image yet).",
+    );
+    expect(overdueAlertKey(computer)).toBe("overdue:laptop/system:2026-12-05T08:00:00Z");
+  });
+
+  test("a missed image can be dismissed until the next one is missed", async () => {
+    const onDismiss = vi.fn();
+    const overdue = overdueComputers(computersOf(laptop));
+
+    const { rerender, container } = render(
+      <ImageRunsBanner runs={null} overdue={overdue} onShowAll={() => {}} dismissed={[]} onDismiss={onDismiss} />,
+    );
+
+    await userEvent.setup().click(screen.getByTestId("dismiss-overdue-laptop"));
+    expect(onDismiss).toHaveBeenCalledWith("overdue:laptop/system:2026-12-05T02:00:00Z");
+
+    rerender(
+      <ImageRunsBanner
+        runs={null}
+        overdue={overdue}
+        onShowAll={() => {}}
+        dismissed={["overdue:laptop/system:2026-12-05T02:00:00Z"]}
+        onDismiss={onDismiss}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+
+    // the next image missed shows again
+    const next = { ...laptop, disks: [{ ...laptop.disks[0], lastDue: "2026-12-06T02:00:00Z" }] };
+    rerender(
+      <ImageRunsBanner
+        runs={null}
+        overdue={[next]}
+        onShowAll={() => {}}
+        dismissed={["overdue:laptop/system:2026-12-05T02:00:00Z"]}
+        onDismiss={onDismiss}
+      />,
+    );
+    expect(screen.getByTestId("image-overdue-laptop")).toBeInTheDocument();
   });
 });

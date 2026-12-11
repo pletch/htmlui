@@ -228,7 +228,7 @@ describe("Images page", () => {
     renderImages();
 
     const banner = await screen.findByTestId("image-runs-banner");
-    expect(banner).toHaveTextContent("laptop: an image is overdue.");
+    expect(banner).toHaveTextContent("laptop: missed its image of C: due");
 
     await userEvent.setup().click(screen.getByTestId("image-runs-details"));
     expect(screen.getByTestId("computer-laptop")).toHaveTextContent("Overdue: due 10 hours ago");

@@ -29,11 +29,13 @@ export interface UIPreferences {
   get bytesStringBase2(): boolean;
   get defaultSnapshotViewAll(): boolean;
   get fontSize(): FontSize;
+  get dismissedImageAlerts(): string[];
   setTheme: (theme: Theme) => void;
   setPageSize: (pageSize: number) => void;
   setByteStringBase: (bytesStringBase2: string) => void;
   setDefaultSnapshotViewAll: (defaultSnapshotViewAll: boolean) => void;
   setFontSize: (size: string) => void;
+  dismissImageAlert: (key: string) => void;
 }
 
 interface SerializedUIPreferences {
@@ -42,7 +44,12 @@ interface SerializedUIPreferences {
   defaultSnapshotViewAll?: boolean;
   theme: Theme;
   fontSize: FontSize;
+  dismissedImageAlerts?: string[];
 }
+
+// The most dismissed image alerts kept: each names one failed run or one
+// missed image, so old ones no longer match anything.
+const MAX_DISMISSED_IMAGE_ALERTS = 100;
 
 export interface UIPreferenceProviderProps {
   children: ReactNode;
@@ -113,6 +120,16 @@ export function UIPreferenceProvider(props: UIPreferenceProviderProps) {
     [],
   );
 
+  const dismissImageAlert = useCallback(
+    (key: string) =>
+      setPreferences((oldPreferences) => {
+        const dismissed = (oldPreferences.dismissedImageAlerts || []).filter((k) => k !== key);
+        dismissed.push(key);
+        return { ...oldPreferences, dismissedImageAlerts: dismissed.slice(-MAX_DISMISSED_IMAGE_ALERTS) };
+      }),
+    [],
+  );
+
   useEffect(() => {
     axios
       .get(PREFERENCES_URL)
@@ -170,6 +187,8 @@ export function UIPreferenceProvider(props: UIPreferenceProviderProps) {
 
   const providedValue = {
     ...preferences,
+    dismissedImageAlerts: preferences.dismissedImageAlerts || [],
+    dismissImageAlert,
     setTheme,
     setPageSize,
     setByteStringBase,

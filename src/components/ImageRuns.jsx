@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Alert from "react-bootstrap/Alert";
 import Badge from "react-bootstrap/Badge";
 import Button from "react-bootstrap/Button";
+import CloseButton from "react-bootstrap/CloseButton";
 import Table from "react-bootstrap/Table";
 import { sizeDisplayName } from "../utils/formatutils";
 import { progressFraction } from "../utils/imageutil";
@@ -162,21 +163,83 @@ function isOtherComputer(run, runs) {
 }
 
 /**
+ * Returns the key that dismisses the banner line of a failed or lost run:
+ * it names that run, so that the next one to fail shows again.
+ */
+export function imageRunAlertKey(run) {
+  return "run:" + run.host + "/" + run.user + ":" + imageRunState(run) + ":" + run.updatedAt;
+}
+
+/**
+ * Returns the overdue disk of a computer whose image was due last, which
+ * the banner tells of.
+ */
+function latestOverdueDisk(computer) {
+  const overdue = (computer.disks || []).filter((d) => d.overdue && d.lastDue);
+
+  return overdue.reduce((a, b) => (!a || new Date(b.lastDue) > new Date(a.lastDue) ? b : a), null);
+}
+
+/**
+ * Returns the key that dismisses the banner line of an overdue computer: it
+ * names the time the image was due, so that the next one missed shows again.
+ */
+export function overdueAlertKey(computer) {
+  const d = latestOverdueDisk(computer);
+
+  return "overdue:" + computer.host + "/" + computer.user + ":" + (d?.lastDue || "");
+}
+
+/**
+ * Tells which image of a computer is overdue: "missed its image of C: due
+ * Thu 11:00 PM (last image Fri, Dec 4)", in the browser's time zone.
+ */
+export function overdueText(computer) {
+  const d = latestOverdueDisk(computer);
+  if (!d) {
+    return "an image is overdue.";
+  }
+
+  const volumes = d.volumes && d.volumes.length > 0 ? " of " + d.volumes.join(" ") : "";
+  const last = d.latestImageTime ? "last image " + moment(d.latestImageTime).format("ddd, MMM D") : "no image yet";
+
+  return "missed its image" + volumes + " due " + moment(d.lastDue).format("ddd LT") + " (" + last + ").";
+}
+
+function DismissButton({ testId, onDismiss }) {
+  return (
+    <CloseButton
+      className="ms-2 align-middle small"
+      aria-label="Dismiss"
+      title="Dismiss"
+      data-testid={testId}
+      onClick={onDismiss}
+    />
+  );
+}
+
+/**
  * Tells on the Images tab what other computers' images need attention: a
  * run going, one that failed or lost contact, or an image overdue. The
- * server's own computer shows its run in its own progress banner.
+ * server's own computer shows its run in its own progress banner. A failed
+ * run or missed image can be dismissed: dismissed lists the keys of those
+ * dismissed, and onDismiss is called with the key of one; without it, none
+ * can be.
  */
-export function ImageRunsBanner({ runs, overdue = [], bytesStringBase2, onShowAll }) {
+export function ImageRunsBanner({ runs, overdue = [], bytesStringBase2, onShowAll, dismissed = [], onDismiss }) {
   const others = runs ? runs.runs.filter((r) => isOtherComputer(r, runs)) : [];
   const going = others.filter((r) => imageRunState(r) === "running");
-  const trouble = others.filter((r) => ["failed", "lost"].includes(imageRunState(r)));
+  const trouble = others.filter(
+    (r) => ["failed", "lost"].includes(imageRunState(r)) && !dismissed.includes(imageRunAlertKey(r)),
+  );
+  const missed = overdue.filter((c) => !dismissed.includes(overdueAlertKey(c)));
 
-  if (going.length === 0 && trouble.length === 0 && overdue.length === 0) {
+  if (going.length === 0 && trouble.length === 0 && missed.length === 0) {
     return null;
   }
 
   return (
-    <Alert variant={trouble.length + overdue.length > 0 ? "warning" : "info"} data-testid="image-runs-banner">
+    <Alert variant={trouble.length + missed.length > 0 ? "warning" : "info"} data-testid="image-runs-banner">
       {going.map((r) => (
         <div key={r.host + "/" + r.user}>
           <strong>{r.host}</strong> is creating an image: <ImageRunBadge run={r} />{" "}
@@ -189,11 +252,17 @@ export function ImageRunsBanner({ runs, overdue = [], bytesStringBase2, onShowAl
           {imageRunState(r) === "lost"
             ? "its image run stopped reporting " + agoOnServer(r.updatedAt, runs.serverTime) + "."
             : "its last image run failed " + agoOnServer(r.updatedAt, runs.serverTime) + "."}
+          {onDismiss && (
+            <DismissButton testId={"dismiss-run-" + r.host} onDismiss={() => onDismiss(imageRunAlertKey(r))} />
+          )}
         </div>
       ))}
-      {overdue.map((c) => (
+      {missed.map((c) => (
         <div key={"overdue/" + c.host + "/" + c.user} data-testid={"image-overdue-" + c.host}>
-          <strong>{c.host}</strong>: an image is overdue.
+          <strong>{c.host}</strong>: {overdueText(c)}
+          {onDismiss && (
+            <DismissButton testId={"dismiss-overdue-" + c.host} onDismiss={() => onDismiss(overdueAlertKey(c))} />
+          )}
         </div>
       ))}
       <Button size="sm" variant="secondary" className="mt-2" onClick={onShowAll} data-testid="image-runs-details">
