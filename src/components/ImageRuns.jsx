@@ -1,4 +1,4 @@
-import { faInfoCircle } from "@fortawesome/free-solid-svg-icons";
+import { faInfoCircle, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import axios from "axios";
 import moment from "moment";
@@ -6,7 +6,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import Alert from "react-bootstrap/Alert";
 import Badge from "react-bootstrap/Badge";
 import Button from "react-bootstrap/Button";
-import CloseButton from "react-bootstrap/CloseButton";
 import Table from "react-bootstrap/Table";
 import { sizeDisplayName } from "../utils/formatutils";
 import { progressFraction } from "../utils/imageutil";
@@ -208,13 +207,16 @@ export function overdueText(computer) {
 
 function DismissButton({ testId, onDismiss }) {
   return (
-    <CloseButton
-      className="ms-2 align-middle small"
+    <button
+      type="button"
+      className="image-alert-dismiss"
       aria-label="Dismiss"
       title="Dismiss"
       data-testid={testId}
       onClick={onDismiss}
-    />
+    >
+      <FontAwesomeIcon icon={faXmark} />
+    </button>
   );
 }
 
