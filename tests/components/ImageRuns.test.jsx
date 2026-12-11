@@ -7,6 +7,7 @@ import {
   ImageRunsBanner,
   ImageRunsTab,
   agoOnServer,
+  imageRunAlertKey,
   imageRunDetails,
   imageRunState,
 } from "../../src/components/ImageRuns";
@@ -100,6 +101,40 @@ describe("image runs", () => {
 
     await userEvent.setup().click(screen.getByTestId("image-runs-details"));
     expect(onShowAll).toHaveBeenCalled();
+  });
+
+  test("a failed or lost run can be dismissed until the next one", async () => {
+    const onDismiss = vi.fn();
+    const runs = runsOf(running, lost, failed);
+
+    const { rerender } = render(
+      <ImageRunsBanner runs={runs} onShowAll={() => {}} dismissed={[]} onDismiss={onDismiss} />,
+    );
+    expect(screen.queryByTestId("dismiss-run-pc-b")).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByTestId("dismiss-run-pc-d"));
+    expect(onDismiss).toHaveBeenCalledWith("run:pc-d/system:failed:2026-11-28T09:00:00Z");
+    expect(imageRunAlertKey(lost)).toBe("run:pc-c/system:lost:2026-11-28T10:00:00Z");
+
+    const dismissed = [imageRunAlertKey(failed), imageRunAlertKey(lost)];
+    rerender(<ImageRunsBanner runs={runs} onShowAll={() => {}} dismissed={dismissed} onDismiss={onDismiss} />);
+
+    const banner = screen.getByTestId("image-runs-banner");
+    expect(banner).not.toHaveTextContent("pc-d");
+    expect(banner).not.toHaveTextContent("pc-c");
+    expect(banner).toHaveTextContent("pc-b is creating an image");
+    expect(banner).toHaveClass("alert-info");
+
+    // the next run that fails shows again
+    rerender(
+      <ImageRunsBanner
+        runs={runsOf({ ...failed, updatedAt: "2026-11-28T11:00:00Z" })}
+        onShowAll={() => {}}
+        dismissed={dismissed}
+        onDismiss={onDismiss}
+      />,
+    );
+    expect(screen.getByTestId("image-runs-banner")).toHaveTextContent("pc-d: Failed");
   });
 
   test("the banner leaves out this computer and runs that went well", () => {

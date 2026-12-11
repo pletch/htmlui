@@ -1361,7 +1361,7 @@ export function initialImageTab() {
  * server runs on.
  */
 export function Images() {
-  const { bytesStringBase2 } = use(UIPreferencesContext);
+  const { bytesStringBase2, dismissedImageAlerts, dismissImageAlert } = use(UIPreferencesContext);
   const [allHosts, setAllHosts] = useState(false);
   const [images, setImages] = useState(null);
   const [status, setStatus] = useState(null);
@@ -1767,6 +1767,8 @@ export function Images() {
         overdue={overdueComputers(computers)}
         bytesStringBase2={bytesStringBase2}
         onShowAll={() => setTab("computers")}
+        dismissed={dismissedImageAlerts}
+        onDismiss={dismissImageAlert}
       />
       <Tabs
         activeKey={tab}
